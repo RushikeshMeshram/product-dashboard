@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
+import { useSearchParams } from 'react-router-dom'
 import { fetchProducts, fetchCategories } from '../store/productsSlice'
 import { selectVisibleProducts, selectCategories } from '../store/selectors'
 import { setSearchTerm, setSelectedCategory, setSortBy } from '../store/filtersSlice'
@@ -9,23 +10,67 @@ export default function ProductsPage() {
   const dispatch = useDispatch()
   const products = useSelector(selectVisibleProducts)
   const categories = useSelector(selectCategories)
-  const [localSearch, setLocalSearch] = useState('')
 
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [localSearch, setLocalSearch] = useState(searchParams.get('search') || '')
+
+  // Initialize filters from URL on mount
+  useEffect(() => {
+    const search = searchParams.get('search') || ''
+    const category = searchParams.get('category') || 'all'
+    const sort = searchParams.get('sort') || 'none'
+
+    dispatch(setSearchTerm(search))
+    dispatch(setSelectedCategory(category))
+    dispatch(setSortBy(sort))
+  }, [dispatch]) // run once
+
+  // Fetch products and categories
   useEffect(() => {
     dispatch(fetchProducts())
     dispatch(fetchCategories())
   }, [dispatch])
 
-  // Debounce: update global searchTerm 300ms after user stops typing
-  const debounced = useMemo(() => {
-    const handler = setTimeout(() => dispatch(setSearchTerm(localSearch)), 300)
+  // Debounce search updates
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      dispatch(setSearchTerm(localSearch))
+      if (localSearch) {
+        searchParams.set('search', localSearch)
+      } else {
+        searchParams.delete('search')
+      }
+      setSearchParams(searchParams)
+    }, 300)
     return () => clearTimeout(handler)
-  }, [localSearch, dispatch])
-  useEffect(() => debounced, [debounced])
+  }, [localSearch, dispatch, searchParams, setSearchParams])
+
+  // Handlers for category and sort
+  const handleCategoryChange = (value) => {
+    dispatch(setSelectedCategory(value))
+    if (value && value !== 'all') {
+      searchParams.set('category', value)
+    } else {
+      searchParams.delete('category')
+    }
+    setSearchParams(searchParams)
+  }
+
+  const handleSortChange = (value) => {
+    dispatch(setSortBy(value))
+    if (value && value !== 'none') {
+      searchParams.set('sort', value)
+    } else {
+      searchParams.delete('sort')
+    }
+    setSearchParams(searchParams)
+  }
 
   return (
     <section aria-label="Product listing">
+      {/* Filters */}
       <div className="flex flex-col md:flex-row md:items-end gap-4 mb-6">
+        {/* Search */}
         <div className="flex-1">
           <label htmlFor="search" className="block text-sm font-medium">Search by title</label>
           <input
@@ -39,11 +84,13 @@ export default function ProductsPage() {
           />
         </div>
 
+        {/* Category */}
         <div>
           <label htmlFor="category" className="block text-sm font-medium">Category</label>
           <select
             id="category"
-            onChange={(e) => dispatch(setSelectedCategory(e.target.value))}
+            defaultValue={searchParams.get('category') || 'all'}
+            onChange={(e) => handleCategoryChange(e.target.value)}
             className="mt-1 rounded border px-3 py-2"
           >
             <option value="all">All</option>
@@ -51,11 +98,13 @@ export default function ProductsPage() {
           </select>
         </div>
 
+        {/* Sort */}
         <div>
           <label htmlFor="sort" className="block text-sm font-medium">Sort by price</label>
           <select
             id="sort"
-            onChange={(e) => dispatch(setSortBy(e.target.value))}
+            defaultValue={searchParams.get('sort') || 'none'}
+            onChange={(e) => handleSortChange(e.target.value)}
             className="mt-1 rounded border px-3 py-2"
           >
             <option value="none">None</option>
@@ -64,7 +113,7 @@ export default function ProductsPage() {
           </select>
         </div>
       </div>
-
+      {/* Product grid */}
       <ul role="list" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
         {products.map(p => (
           <li key={p.id}><ProductCard product={p} /></li>
